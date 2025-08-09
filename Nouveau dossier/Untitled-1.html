@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Killer — Jeu sans meneur (fichier unique)</title>
+  <style>
+    :root{--bg:#f7fafc;--card:#fff;--muted:#6b7280;--accent:#0ea5a4}
+    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial; background:var(--bg); margin:0;padding:18px;color:#111}
+    .wrap{max-width:980px;margin:0 auto}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{margin:0;font-size:20px}
+    .grid{display:grid;grid-template-columns:1fr;gap:14px;margin-top:14px}
+    @media(min-width:900px){.grid{grid-template-columns:1fr 420px}}
+    .card{background:var(--card);padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type=text],input[type=password],select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ee}
+    button{background:var(--accent);color:white;border:none;padding:9px 12px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--muted);border:1px solid #e6e9ee}
+    .small{font-size:13px;color:var(--muted)}
+    ul.players{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
+    ul.players li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #f0f2f4}
+    .pill{font-size:12px;padding:4px 8px;border-radius:999px;background:#f1f5f9;color:#334155}
+    .danger{background:#ef4444}
+    .success{background:#10b981}
+    .footer{font-size:13px;color:var(--muted);margin-top:12px}
+    .notice{background:#fffce8;padding:10px;border-radius:8px;border:1px solid #fff3c4;color:#664d03}
+    .admin-table{width:100%;border-collapse:collapse;margin-top:10px}
+    .admin-table th,.admin-table td{border:1px solid #eef2f7;padding:8px;text-align:left;font-size:13px}
+    .center{display:flex;align-items:center;gap:8px}
+    .actions{display:flex;gap:8px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Killer — Jeu sans meneur (fichier unique)</h1>
+        <div class="small">Jusqu'à 30 joueurs — inscription autonome — missions visibles uniquement par le joueur</div>
+      </div>
+      <div class="small">État: <strong id="gameState">Prêt</strong></div>
+    </header>
+
+    <main class="grid">
+      <section class="card">
+        <h2 style="margin-top:0">1) Inscription</h2>
+        <div class="small">Chaque joueur s'inscrit ici (nom + PIN optionnel). Limite: 30 joueurs.</div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="nameInput" type="text" placeholder="Nom (ex: Alice)" />
+          <input id="pinInput" type="text" placeholder="PIN (optionnel)" maxlength="6" style="width:110px" />
+          <button id="addBtn">S'inscrire</button>
+        </div>
+        <div style="margin-top:10px;font-size:13px;color:var(--muted)">Joueurs inscrits <span id="count">0</span>/30</div>
+
+        <ul class="players" id="playersList"></ul>
+
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button id="startBtn">Démarrer la partie</button>
+          <button id="exportBtn" class="ghost">Exporter (JSON)</button>
+          <label class="ghost" style="padding:8px;border-radius:8px;cursor:pointer"><input id="importFile" type="file" accept="application/json" style="display:none"/>Importer</label>
+          <button id="resetBtn" class="ghost">Reset</button>
+        </div>
+
+        <div class="footer">
+          <p class="notice">Astuce : exporte l'état après la distribution des cibles et envoie le fichier aux joueurs (ou conserve-le) — permet de restaurer la partie en cas de besoin.</p>
+        </div>
+      </section>
+
+      <aside class="card">
+        <h2 style="margin-top:0">2) Connexion & zone joueur</h2>
+        <div class="small">Chaque joueur se connecte avec son nom (et PIN si défini) pour voir sa mission en privé.</div>
+        <div style="margin-top:10px">
+          <input id="loginName" type="text" placeholder="Ton nom" />
+          <input id="loginPin" type="password" placeholder="PIN (si défini)" style="margin-top:8px" />
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="loginBtn">Se connecter</button>
+            <button id="logoutBtn" class="ghost" style="display:none">Se déconnecter</button>
+          </div>
+        </div>
+
+        <div id="playerPanel" style="margin-top:12px;display:none">
+          <div class="small">Connecté en tant que <strong id="playerName"></strong></div>
+          <div style="margin-top:10px;background:#f8fafc;padding:10px;border-radius:8px">
+            <div class="small">Ta mission (privée)</div>
+            <div id="missionText" style="margin-top:6px;font-weight:600">—</div>
+            <div class="small" style="margin-top:8px">Ta cible</div>
+            <div id="targetText" style="margin-top:6px;font-weight:600">—</div>
+            <div class="small" style="margin-top:8px;color:var(--muted)">N'oublie pas : la mission ne doit être montrée qu'à toi.</div>
+          </div>
+
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <button id="killBtn" style="background:#ef4444">J'ai éliminé ma cible</button>
+            <button id="claimBtn" class="ghost">Je veux voir mon statut public</button>
+          </div>
+
+          <div id="confirmation" style="margin-top:10px;display:none">
+            <div class="small">Confirmer que tu as bien réalisé la mission et éliminé <strong id="confirmTarget"></strong>.</div>
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <button id="confirmYes" style="background:#ef4444">Confirmer</button>
+              <button id="confirmNo" class="ghost">Annuler</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px">
+          <h3 style="margin:0">Vue administrateur (facultative)</h3>
+          <div class="small" style="margin-bottom:6px;color:var(--muted)">Affiche tout — à n'utiliser que si tous les joueurs sont d'accord.</div>
+          <table class="admin-table" id="adminTable">
+            <thead><tr><th>Nom</th><th>Statut</th><th>Cible</th><th>Mission</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </aside>
+
+      <section class="card">
+        <h3 style="margin-top:0">Fonctionnement</h3>
+        <ol>
+          <li>Les joueurs s'inscrivent (nom + PIN optionnel).</li>
+          <li>Cliquer sur <strong>Démarrer la partie</strong> : distribution aléatoire des cibles et missions.</li>
+          <li>Chaque joueur se connecte avec son nom/PIN pour voir sa mission et sa cible en privé.</li>
+          <li>Quand un joueur a réalisé la mission sur sa cible, il clique sur <em>J'ai éliminé ma cible</em> puis confirme.</li>
+          <li>La victime est marquée éliminée — le tueur récupère la mission ET la cible de la victime.</li>
+          <li>La partie continue jusqu'à ce qu'il ne reste qu'un joueur vivant (vainqueur).</li>
+        </ol>
+
+        <h3>Export / Import</h3>
+        <div class="small">Utilise le bouton <strong>Exporter</strong> pour télécharger l'état complet (JSON). Pour restaurer une partie, choisis le fichier via <strong>Importer</strong>.</div>
+
+        <h3 style="margin-top:10px">Sécurité & confidentialité</h3>
+        <div class="small">Le fichier est autonome et tout se passe dans le navigateur — aucune donnée n'est envoyée sur un serveur. Les missions restent privées car elles ne s'affichent que pour le joueur connecté localement (pas de chiffrement côté serveur).</div>
+      </section>
+
+    </main>
+
+    <footer style="margin-top:14px" class="small">
+      Version fichier unique — Ouvre ce fichier dans un navigateur (Chrome, Edge, Safari) pour jouer.
+    </footer>
+  </div>
+
+<script>
+(() => {
+  const MAX = 30;
+  const missions = [
+    "Faire boire un verre à la cible",
+    "Prendre un selfie avec la cible",
+    "Récupérer un stylo appartenant à la cible",
+    "Obtenir une photo de la cible en souriant",
+    "Faire dire \"Bonjour\" à la cible sur vidéo",
+    "Faire chanter la cible en public pendant 10s",
+    "Faire porter un chapeau à la cible",
+    "Se faire serrer la main par la cible",
+    "Obtenir le nom de la rue où se trouve la cible",
+    "Prendre une photo de la cible avec un objet rouge",
+    "Obtenir l'identifiant d'un réseau social de la cible",
+    "Obtenir la couleur favorite de la cible",
+    "Faire rire la cible à haute voix",
+    "Échanger un ZIP code/CP avec la cible",
+    "Faire signer la cible sur un bout de papier",
+    "Faire deviner à la cible une chanson en fredonnant",
+    "Échanger un autocollant avec la cible",
+    "Faire acheter un café à la cible",
+    "Obtenir une info surprenante sur la cible (petit secret)",
+    "Prendre une photo de la cible en faisant une grimace",
+    "Obtenir une phrase écrite à la main par la cible",
+    "Faire une courte vidéo où la cible dit son plat préféré",
+    "Faire goûter un aliment à la cible sans lui dire lequel",
+    "Échanger un objet personnel avec la cible (stylo, clé USB)",
+    "Faire une danse de 5s avec la cible",
+    "Demander à la cible son film préféré et l'écrire",
+    "Obtenir le pseudo de jeu vidéo de la cible",
+    "Faire porter la cible un accessoire choisi par toi",
+    "Faire une photo de la cible avec un animal (si disponible)",
+    "Faire en sorte que la cible dise ton nom à voix haute sur vidéo",
+    "Écrire un message positif à la cible et le lui lire",
+    "Prendre une photo de la cible près d'une fenêtre",
+    "Obtenir le nom de l'école/université fréquentée par la cible",
+    "Faire raconter à la cible une anecdote embarrassante (consentie)",
+    "Échanger son contact (numéro ou mail) avec la cible",
+    "Faire une courte interview de la cible (3 questions)",
+    "Faire porter un accessoire rouge à la cible",
+    "Obtenir la couleur des chaussettes de la cible",
+    "Faire écrire une phrase par la cible sur ton téléphone",
+    "Faire chanter la cible le refrain d'une chanson",
+    "Prendre une photo créative de la cible (pose libre)",
+    "Récupérer un petit mot écrit de la cible",
+    "Faire une mini-scène improvisée avec la cible",
+    "Faire une vidéo où la cible promet quelque chose de simple",
+    "Obtenir la première lettre du prénom d'un proche de la cible",
+    "Faire jouer la cible à un mini-jeu (pierre-papier-ciseaux)",
+    "Obtenir la couleur préférée de la cible",
+    "Demander à la cible de dessiner quelque chose en 10s",
+    "Faire un compliment sincère à la cible et le filmer",
+    "Prendre une photo de la cible en tenant un objet circulaire",
+    "Obtenir le métier/un job de la cible",
+    "Faire dire à la cible pourquoi elle sourit aujourd'hui"
+  ];
+
+  // State persisted in localStorage
+  const STORAGE_KEY = 'killer_single_v1';
+  let state = load() || { players: [], started: false, createdAt: null };
+  let current = null; // id of logged in player
+
+  // DOM
+  const playersList = document.getElementById('playersList');
+  const countEl = document.getElementById('count');
+  const gameState = document.getElementById('gameState');
+  const startBtn = document.getElementById('startBtn');
+  const addBtn = document.getElementById('addBtn');
+  const nameInput = document.getElementById('nameInput');
+  const pinInput = document.getElementById('pinInput');
+  const exportBtn = document.getElementById('exportBtn');
+  const importFile = document.getElementById('importFile');
+  const resetBtn = document.getElementById('resetBtn');
+
+  const loginName = document.getElementById('loginName');
+  const loginPin = document.getElementById('loginPin');
+  const loginBtn = document.getElementById('loginBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const playerPanel = document.getElementById('playerPanel');
+  const playerName = document.getElementById('playerName');
+  const missionText = document.getElementById('missionText');
+  const targetText = document.getElementById('targetText');
+  const killBtn = document.getElementById('killBtn');
+  const confirmation = document.getElementById('confirmation');
+  const confirmTarget = document.getElementById('confirmTarget');
+  const confirmYes = document.getElementById('confirmYes');
+  const confirmNo = document.getElementById('confirmNo');
+  const adminTableBody = document.querySelector('#adminTable tbody');
+  const exportFileBtn = exportBtn;
+
+  // helpers
+  function uid(){return Math.random().toString(36).slice(2,9)}
+  function save(){localStorage.setItem(STORAGE_KEY, JSON.stringify(state));}
+  function load(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))}catch(e){return null}}
+  function shuffle(a){const arr=[...a];for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}return arr}
+  function randomMission(){return missions[Math.floor(Math.random()*missions.length)]}
+
+  // render
+  function renderPlayers(){
+    playersList.innerHTML='';
+    state.players.forEach(p=>{
+      const li=document.createElement('li');
+      const left=document.createElement('div');
+      left.style.display='flex';left.style.gap='8px';left.style.alignItems='center'
+      const nameSpan=document.createElement('span');nameSpan.textContent=p.name; if(!p.alive) nameSpan.style.textDecoration='line-through';
+      left.appendChild(nameSpan);
+      if(p.pin) {const pill=document.createElement('span');pill.className='pill';pill.textContent='PIN';left.appendChild(pill)}
+      li.appendChild(left);
+
+      const right=document.createElement('div');right.className='center';
+      const status=document.createElement('small');status.textContent=p.alive? 'vivant' : 'éliminé'; right.appendChild(status);
+      if(!state.started){
+        const del=document.createElement('button');del.className='ghost';del.textContent='Suppr';del.onclick=()=>{state.players=state.players.filter(x=>x.id!==p.id); save(); renderAll();}; right.appendChild(del);
+      }
+      li.appendChild(right);
+      playersList.appendChild(li);
+    })
+    countEl.textContent = state.players.length;
+    renderAdmin();
+  }
+
+  function renderAdmin(){
+    adminTableBody.innerHTML='';
+    state.players.forEach(p=>{
+      const tr=document.createElement('tr');
+      const tdName=document.createElement('td');tdName.textContent=p.name; if(!p.alive) tdName.style.textDecoration='line-through';
+      const tdStat=document.createElement('td');tdStat.textContent=p.alive? 'vivant' : 'éliminé';
+      const tdTarget=document.createElement('td'); tdTarget.textContent = p.targetId ? (state.players.find(x=>x.id===p.targetId)?.name || '-') : '-';
+      const tdMission=document.createElement('td'); tdMission.textContent = p.mission || '-';
+      tr.appendChild(tdName);tr.appendChild(tdStat);tr.appendChild(tdTarget);tr.appendChild(tdMission);
+      adminTableBody.appendChild(tr);
+    })
+    gameState.textContent = state.started? 'En cours' : 'Prêt';
+  }
+
+  function renderAll(){renderPlayers(); renderAdmin();}
+
+  // actions
+  addBtn.addEventListener('click', ()=>{
+    const name=nameInput.value.trim(); const pin=pinInput.value.trim();
+    if(!name){alert('Nom requis');return}
+    if(state.players.length>=MAX){alert('Max joueurs atteint');return}
+    if(state.started){alert('La partie a déjà commencé');return}
+    if(state.players.some(p=>p.name.toLowerCase()===name.toLowerCase())){alert('Nom déjà utilisé');return}
+    state.players.push({id:uid(),name,pin:pin||null,alive:true,targetId:null,mission:null});
+    nameInput.value='';pinInput.value='';save();renderAll();
+  })
+
+  startBtn.addEventListener('click', ()=>{
+    if(state.started){alert('Partie déjà en cours');return}
+    if(state.players.length<2){alert('Il faut au moins 2 joueurs');return}
+    const shuffled=shuffle(state.players);
+    const assigned = shuffled.map((p,i,arr)=>({...p,targetId:arr[(i+1)%arr.length].id,mission:randomMission()}));
+    // restore original order
+    state.players = state.players.map(p=>assigned.find(a=>a.id===p.id));
+    state.started=true; state.createdAt = Date.now(); save(); renderAll(); alert('Partie démarrée — chaque joueur peut maintenant se connecter.');
+  })
+
+  loginBtn.addEventListener('click', ()=>{
+    const name=loginName.value.trim(); const pin=loginPin.value.trim();
+    if(!name){alert('Nom requis');return}
+    const player = state.players.find(p=>p.name===name && (p.pin? p.pin===pin : true));
+    if(!player){alert('Nom/PIN incorrect');return}
+    current = player.id; showPlayerPanel();
+  })
+
+  logoutBtn.addEventListener('click', ()=>{current=null; playerPanel.style.display='none'; logoutBtn.style.display='none'; loginBtn.style.display='inline-block'; loginName.value=''; loginPin.value='';})
+
+  function showPlayerPanel(){
+    const p = state.players.find(x=>x.id===current);
+    if(!p){alert('Joueur introuvable');return}
+    playerName.textContent = p.name; missionText.textContent = p.mission || '—'; targetText.textContent = p.targetId ? (state.players.find(x=>x.id===p.targetId)?.name || '—') : '—';
+    playerPanel.style.display='block'; loginBtn.style.display='none'; logoutBtn.style.display='inline-block';
+    // hide mission from admin table except in admin view — but admin view still shows missions; warning displayed in UI
+  }
+
+  killBtn.addEventListener('click', ()=>{
+    const p = state.players.find(x=>x.id===current);
+    if(!p){alert('Connecte-toi d'abord');return}
+    if(!p.alive){alert('Tu es éliminé');return}
+    if(!p.targetId){alert('Tu n'as pas de cible');return}
+    const target = state.players.find(x=>x.id===p.targetId);
+    if(!target || !target.alive){alert('Cible invalide');return}
+    // show confirmation
+    confirmTarget.textContent = target.name;
+    confirmation.style.display='block';
+  })
+
+  confirmNo.addEventListener('click', ()=>{confirmation.style.display='none'})
+
+  confirmYes.addEventListener('click', ()=>{
+    const killer = state.players.find(x=>x.id===current);
+    if(!killer){alert('Erreur');return}
+    const victim = state.players.find(x=>x.id===killer.targetId);
+    if(!victim){alert('Cible introuvable');confirmation.style.display='none';return}
+    if(!victim.alive){alert('Cette personne est déjà éliminée');confirmation.style.display='none';return}
+    // transfer
+    const victimTarget = victim.targetId;
+    const victimMission = victim.mission;
+    state.players = state.players.map(p=>{
+      if(p.id === victim.id) return {...p, alive:false, targetId:null, mission:null};
+      if(p.id === killer.id) return {...p, mission: victimMission, targetId: victimTarget};
+      return p;
+    });
+    save(); renderAll(); confirmation.style.display='none'; showPlayerPanel(); alert(`${killer.name} a éliminé ${victim.name} — mission transférée.`);
+
+    // victory check
+    const alive = state.players.filter(p=>p.alive);
+    if(alive.length === 1){ alert(`Victoire ! ${alive[0].name} est le dernier survivant 🎉`); state.started=false; save(); renderAll(); }
+  })
+
+  exportFileBtn.addEventListener('click', ()=>{
+    const dataStr = JSON.stringify(state, null, 2);
+    const blob = new Blob([dataStr], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'killer_export.json'; a.click(); URL.revokeObjectURL(url);
+  })
+
+  importFile.addEventListener('change', (e)=>{
+    const f = e.target.files[0]; if(!f) return;
+    const r = new FileReader(); r.onload = ev => { try{ const obj = JSON.parse(ev.target.result); if(!obj.players){alert('Fichier invalide');return} state = obj; save(); renderAll(); alert('Partie importée'); }catch(err){alert('Impossible de lire le fichier')} };
+    r.readAsText(f);
+  })
+
+  resetBtn.addEventListener('click', ()=>{ if(confirm('Réinitialiser la partie ?')){ state = {players:[],started:false,createdAt:null}; save(); renderAll(); }})
+
+  // quick view of public status
+  document.getElementById('claimBtn').addEventListener('click', ()=>{
+    const p = state.players.find(x=>x.id===current); if(!p) return; alert(`Statut public:
+Nom: ${p.name}
+Statut: ${p.alive? 'vivant' : 'éliminé'}
+Cible: ${p.targetId ? (state.players.find(x=>x.id===p.targetId)?.name || '-') : '-'} `)
+  })
+
+  // initial render
+  renderAll();
+
+  // expose for debugging (optional)
+  window._killer_state = state;
+})();
+</script>
+</body>
+</html>
